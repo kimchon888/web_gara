@@ -1,0 +1,13 @@
+### Register new user
+POST http://localhost:5000/api/users/register
+Content-Type: application/json
+
+{
+  "fullname": "Test delete user",
+  "email": "user@gmail.com",
+  "password": "password123",
+  "phone_number": "0119299115211",
+  "gender": "male",
+  "date_of_birth": "1993-08-25",
+  "address": "123 Test Street"
+}
