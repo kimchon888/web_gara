@@ -12,10 +12,9 @@ const statusConfig = {
 
 const methodConfig = {
   cash: { label: "Tiền mặt", icon: "💵" },
-  card: { label: "Thẻ", icon: "💳" },
-  transfer: { label: "Chuyển khoản", icon: "🏦" },
-  momo: { label: "Momo", icon: "📱" },
+  bank_transfer: { label: "Chuyển khoản", icon: "🏦" },
   vnpay: { label: "VNPay", icon: "🔷" },
+  momo: { label: "Momo", icon: "📱" },
 };
 
 function AdminPayments() {
@@ -45,13 +44,59 @@ function AdminPayments() {
           headers: { Authorization: `Bearer ${token}` },
         }),
       ]);
-      setPayments(paymentsRes.data);
-      setStats(statsRes.data);
+
+      const paymentsData = paymentsRes.data || [];
+      setPayments(paymentsData);
+
+      const statsData = statsRes.data;
+
+      // helper: same local date
+      const isSameLocalDate = (a, b) =>
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate();
+
+      // Tổng doanh thu = tổng total_revenue của các nhóm có payment_status === 'completed'
+      const totalRevenue = (statsData?.revenue || [])
+        .filter((r) => r.payment_status === "completed")
+        .reduce((sum, r) => sum + toNumber(r.total_revenue), 0);
+
+      // Tổng giao dịch completed/pending lấy từ statusCounts
+      const completedCount =
+        (statsData?.statusCounts || []).find((s) => s.payment_status === "completed")?.count ?? 0;
+      const pendingCount =
+        (statsData?.statusCounts || []).find((s) => s.payment_status === "pending")?.count ?? 0;
+      const totalCount = (statsData?.statusCounts || []).reduce((sum, s) => sum + toNumber(s.count), 0);
+
+      // ✅ Doanh thu hôm nay: tính trực tiếp từ list payments đã load
+      const todayRevenue = paymentsData
+        .filter((p) => p.payment_status === "completed")
+        .filter((p) => p.paid_at || p.created_at)
+        .filter((p) => {
+          const d = new Date(p.paid_at || p.created_at);
+          if (Number.isNaN(d.getTime())) return false;
+          return isSameLocalDate(d, new Date());
+        })
+        .reduce((sum, p) => sum + toNumber(p.amount), 0);
+
+      setStats({
+        total: toNumber(totalCount),
+        pending: toNumber(pendingCount),
+        completed: toNumber(completedCount),
+        todayRevenue,
+        totalRevenue,
+      });
     } catch (error) {
       console.error("Error fetching payments:", error);
     } finally {
       setLoading(false);
     }
+  };
+
+  // helper parse number from "10000.00"
+  const toNumber = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
   };
 
   const handleConfirmCash = async (paymentId) => {
@@ -91,7 +136,7 @@ function AdminPayments() {
   const filteredPayments =
     filterStatus === "all"
       ? payments
-      : payments.filter((p) => p.status === filterStatus);
+      : payments.filter((p) => p.payment_status === filterStatus);
 
   const formatDate = (dateStr) => {
     return new Date(dateStr).toLocaleString("vi-VN", {
@@ -196,7 +241,7 @@ function AdminPayments() {
             Tất cả ({payments.length})
           </button>
           {Object.entries(statusConfig).map(([key, config]) => {
-            const count = payments.filter((p) => p.status === key).length;
+            const count = payments.filter((p) => p.payment_status === key).length;
             return (
               <button
                 key={key}
@@ -255,7 +300,7 @@ function AdminPayments() {
                   </tr>
                 ) : (
                   filteredPayments.map((payment) => {
-                    const status = statusConfig[payment.status] || statusConfig.pending;
+                    const status = statusConfig[payment.payment_status] || statusConfig.pending;
                     const method = methodConfig[payment.payment_method] || { label: payment.payment_method, icon: "💳" };
 
                     return (
@@ -268,10 +313,10 @@ function AdminPayments() {
                         <td className="px-6 py-4">
                           <div>
                             <p className="font-medium text-gray-900">
-                              {payment.customer_name || "N/A"}
+                              {payment.owner_name || payment.user_name || "N/A"}
                             </p>
                             <p className="text-sm text-gray-500">
-                              {payment.customer_phone || ""}
+                              {payment.customer_phone || payment.user_email || ""}
                             </p>
                           </div>
                         </td>
@@ -300,7 +345,7 @@ function AdminPayments() {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex justify-end gap-2">
-                            {payment.status === "pending" && payment.payment_method === "cash" && (
+                            {payment.payment_status === "pending" && payment.payment_method === "cash" && (
                               <button
                                 onClick={() => handleConfirmCash(payment.id)}
                                 className="px-3 py-1.5 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition text-sm font-medium"
@@ -308,7 +353,7 @@ function AdminPayments() {
                                 ✓ Xác nhận
                               </button>
                             )}
-                            {payment.status === "completed" && (
+                            {payment.payment_status === "completed" && (
                               <button
                                 onClick={() => handleRefund(payment.id)}
                                 className="px-3 py-1.5 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition text-sm font-medium"

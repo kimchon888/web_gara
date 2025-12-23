@@ -10,6 +10,7 @@ function MyAppointments() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("bookings");
+  const [qrData, setQrData] = useState(null);
 
   useEffect(() => {
     fetchMyData();
@@ -26,16 +27,15 @@ function MyAppointments() {
 
       const headers = { Authorization: `Bearer ${token}` };
 
-      // Fetch all data in parallel
       const [bookingsRes, maintenanceRes, paymentsRes] = await Promise.all([
         axios.get(`${API_URL}/bookings/my`, { headers }),
         axios.get(`${API_URL}/maintenance/my/records`, { headers }),
-        axios.get(`${API_URL}/payments/my`, { headers }),
+        axios.get(`${API_URL}/payments/my`, { headers }), // Gọi API thanh toán
       ]);
 
       setBookings(bookingsRes.data || []);
       setMaintenance(maintenanceRes.data || []);
-      setPayments(paymentsRes.data || []);
+      setPayments(paymentsRes.data || []); // Lưu dữ liệu thanh toán
     } catch (err) {
       console.error("❌ Lỗi khi tải dữ liệu:", err);
       if (err.response?.status === 401 || err.response?.status === 403) {
@@ -86,6 +86,33 @@ function MyAppointments() {
       "Đã hủy": "❌",
     };
     return icons[status] || "📋";
+  };
+
+  const fetchQR = async (paymentId) => {
+    const token = localStorage.getItem("token");
+    const res = await axios.get(
+      `${API_URL}/payments/${paymentId}/vietqr`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    setQrData(res.data);
+  };
+
+  const startPaymentPolling = () => {
+    let ticks = 0;
+    const timer = setInterval(async () => {
+      ticks += 1;
+      await fetchPayments();
+      if (ticks >= 12) clearInterval(timer); // 12*5s = 60s
+    }, 5000);
+  };
+
+  const waitAndRefreshPayments = () => {
+    let count = 0;
+    const timer = setInterval(async () => {
+      count += 1;
+      await fetchPayments?.();
+      if (count >= 6) clearInterval(timer); // 6 lần => ~30s nếu interval 5s
+    }, 5000);
   };
 
   if (loading) {
@@ -374,7 +401,7 @@ function MyAppointments() {
                       key={payment.id}
                       className="border border-gray-200 rounded-xl p-5 hover:shadow-md transition"
                     >
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-center gap-4">
                         <div>
                           <div className="flex items-center gap-3 mb-2">
                             <h3 className="font-semibold text-gray-800">
@@ -388,24 +415,37 @@ function MyAppointments() {
                               {payment.payment_status_text}
                             </span>
                           </div>
-                          <div className="flex gap-4 text-sm text-gray-500">
+
+                          <div className="flex gap-4 text-sm text-gray-500 flex-wrap">
                             <span>{payment.car}</span>
                             <span>|</span>
                             <span>{payment.payment_method_text}</span>
                             <span>|</span>
-                            <span>
-                              {new Date(payment.created_at).toLocaleDateString("vi-VN")}
-                            </span>
+                            <span>{new Date(payment.created_at).toLocaleDateString("vi-VN")}</span>
                           </div>
+
+                          {payment.payment_status === "pending" && payment.payment_method === "bank_transfer" && (
+                            <div className="mt-3">
+                              <button
+                                onClick={async () => {
+                                  await fetchQR(payment.id);
+                                  startPaymentPolling();
+                                }}
+                                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium"
+                              >
+                                Hiển thị QR chuyển khoản
+                              </button>
+                            </div>
+                          )}
                         </div>
+
                         <div className="text-right">
                           <p className="text-2xl font-bold text-blue-600">
                             {Number(payment.amount).toLocaleString()}đ
                           </p>
                           {payment.paid_at && (
                             <p className="text-sm text-green-600">
-                              Đã thanh toán{" "}
-                              {new Date(payment.paid_at).toLocaleString("vi-VN")}
+                              Đã thanh toán {new Date(payment.paid_at).toLocaleString("vi-VN")}
                             </p>
                           )}
                         </div>
@@ -417,6 +457,19 @@ function MyAppointments() {
             </div>
           )}
         </div>
+
+        {/* Hiển thị QR nếu có */}
+        {qrData && (
+          <div className="mt-4 text-center">
+            <img src={qrData.qr_url} className="mx-auto" alt="QR Code" />
+            <p className="font-bold text-green-600">
+              {Number(qrData.amount).toLocaleString()}đ
+            </p>
+            <p className="text-sm">
+              Nội dung CK: <b>{qrData.payment_code}</b>
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

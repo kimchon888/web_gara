@@ -31,8 +31,10 @@ const mapStatusToEnglish = (status) => {
 // Tạo booking mới (User logged in)
 export const createBooking = async (req, res) => {
   try {
-    const { phone, car, license_plate, appointment_date, notes, services } = req.body;
+    const { phone, car, license_plate, appointment_date, notes, services, payment_method } = req.body;
     const userId = req.user.id;
+
+    const normalizedMethod = payment_method === "bank_transfer" ? "bank_transfer" : "cash";
 
     // Validation
     if (!phone || !car || !appointment_date) {
@@ -95,7 +97,8 @@ export const createBooking = async (req, res) => {
       appointment_date,
       notes: notes || null,
       total_amount: totalAmount,
-      status: 'pending'
+      status: 'pending',
+      payment_method: normalizedMethod
     };
 
     const booking = await Booking.create(bookingData);
@@ -227,25 +230,45 @@ export const updateBookingStatus = async (req, res) => {
       }
     }
 
-    // Nếu status là "Đã hoàn thành", cập nhật maintenance và tạo payment
+    // Nếu status là "Đã hoàn thành", cập nhật maintenance
     if (dbStatus === "completed") {
       const maintenance = await Maintenance.findByBookingId(id);
       if (maintenance) {
         await Maintenance.complete(maintenance.id, {
           actual_cost: booking.total_amount
         });
+      }
 
-        // Tạo payment record nếu chưa có
-        const existingPayment = await Payment.findByBookingId(id);
-        if (!existingPayment) {
-          await Payment.create({
-            booking_id: id,
-            maintenance_id: maintenance.id,
-            user_id: booking.user_id,
-            amount: booking.total_amount,
-            payment_method: 'cash',
-            payment_status: 'pending'
-          });
+      // ✅ Tạo payment khi hoàn thành (nếu chưa có)
+      const existingPayment = await Payment.findByBookingId(id);
+
+      if (!existingPayment) {
+        const method = booking.payment_method === "bank_transfer" ? "bank_transfer" : "cash";
+        const paymentCode = method === "bank_transfer" ? `GARA_${id}_${Date.now()}` : null;
+
+        const created = await Payment.create({
+          booking_id: id,
+          maintenance_id: maintenance?.id || null,
+          user_id: booking.user_id,
+          amount: booking.total_amount,
+          payment_method: method,
+          payment_status: "pending",
+          payment_code: paymentCode,
+          notes: null,
+        });
+
+        if (method === "bank_transfer") {
+          const bankCode = process.env.BANK_CODE || "TPB";
+          const accountNo = process.env.BANK_ACCOUNT;
+          const accountName = process.env.BANK_NAME;
+
+          const qrUrl =
+            `https://img.vietqr.io/image/${bankCode}-${accountNo}-compact2.png` +
+            `?amount=${encodeURIComponent(created.amount)}` +
+            `&addInfo=${encodeURIComponent(paymentCode)}` +
+            `&accountName=${encodeURIComponent(accountName)}`;
+
+          await Payment.updateQrUrl(created.id, qrUrl);
         }
       }
     }

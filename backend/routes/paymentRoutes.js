@@ -10,10 +10,13 @@ import {
   confirmCashPayment,
   processOnlinePayment,
   paymentCallback,
+  sepayWebhook,
   getRevenueStats,
   deletePayment,
+  createVietQR,
 } from "../controllers/paymentController.js";
 import { verifyToken, verifyAdmin } from "../middleware/auth.js";
+import asyncHandler from "../middleware/asyncHandler.js";
 
 const router = express.Router();
 
@@ -22,11 +25,13 @@ router.post("/", verifyToken, createPayment);
 router.get("/my", verifyToken, getUserPayments);
 router.get("/booking/:bookingId", verifyToken, getPaymentByBooking);
 router.post("/process", verifyToken, processOnlinePayment);
+router.get("/:id/vietqr", verifyToken, createVietQR);
 
 // Payment callback (public for payment gateway)
 router.get("/callback", paymentCallback);
 
 // Admin routes
+router.post("/sepay-webhook", asyncHandler(sepayWebhook)); // ✅ public
 router.get("/", verifyToken, verifyAdmin, getPayments);
 router.get("/stats", verifyToken, verifyAdmin, getRevenueStats);
 router.get("/:id", verifyToken, getPaymentById);

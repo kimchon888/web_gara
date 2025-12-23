@@ -20,6 +20,7 @@ function Maintenance() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedBooking, setSelectedBooking] = useState(null);
+  const [qrData, setQrData] = useState(null);
 
   useEffect(() => {
     fetchData();
@@ -135,6 +136,16 @@ function Maintenance() {
     processing: bookings.filter((b) => b.status === "Đang xử lý").length,
     completed: bookings.filter((b) => b.status === "Đã hoàn thành").length,
   };
+
+  const fetchQR = async (paymentId) => {
+    const token = localStorage.getItem("token");
+    const res = await axios.get(
+      `${API_URL}/payments/${paymentId}/vietqr`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    setQrData(res.data);
+  };
+  
 
   if (loading) {
     return (
@@ -595,6 +606,33 @@ function Maintenance() {
                 <div className="bg-gray-50 rounded-xl p-4">
                   <h3 className="font-semibold text-gray-800 mb-3">📝 Ghi chú</h3>
                   <p className="text-gray-600">{selectedBooking.notes}</p>
+                </div>
+              )}
+
+              {/* BƯỚC 8: NÚT “THANH TOÁN” */}
+              {selectedBooking.payment_id ? (
+                <button
+                  onClick={() => fetchQR(selectedBooking.payment_id)}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg"
+                >
+                  💳 Thanh toán QR
+                </button>
+              ) : (
+                <p className="text-red-500 text-sm">
+                  ❌ Chưa tạo thanh toán cho lịch này
+                </p>
+              )}
+
+              {/* BƯỚC 9: HIỂN THỊ QR */}
+              {qrData && (
+                <div className="mt-4 text-center">
+                  <img src={qrData.qr_url} className="mx-auto" />
+                  <p className="font-bold text-green-600">
+                    {Number(qrData.amount).toLocaleString()}đ
+                  </p>
+                  <p className="text-sm">
+                    Nội dung CK: <b>{qrData.payment_code}</b>
+                  </p>
                 </div>
               )}
             </div>

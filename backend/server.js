@@ -18,7 +18,7 @@ app.use(cors({
   origin: ['http://localhost:5173', 'http://localhost:3000'],
   credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
@@ -33,6 +33,8 @@ app.use("/api/payments", paymentRoutes);
 app.get("/", (req, res) => {
   res.json({ message: "🚗 Gara Management API is running!" });
 });
+
+app.get("/health", (req, res) => res.status(200).send("ok"));
 
 // API info
 app.get("/api", (req, res) => {
@@ -52,16 +54,23 @@ app.get("/api", (req, res) => {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
-  console.error("❌ Error:", err);
-  res.status(500).json({
-    message: "Đã xảy ra lỗi server",
-    error: process.env.NODE_ENV === "development" ? err.message : undefined,
-  });
+  console.error("❌ Unhandled error:", err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ message: "Internal Server Error", error: err.message });
 });
 
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({ message: "API endpoint không tồn tại" });
+});
+
+// Handle unhandled rejections and uncaught exceptions
+process.on("unhandledRejection", (reason) => {
+  console.error("❌ Unhandled Rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("❌ Uncaught Exception:", err);
 });
 
 // Start server

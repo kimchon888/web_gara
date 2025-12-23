@@ -20,7 +20,9 @@ function Booking() {
   const [loading, setLoading] = useState(false);
   const [services, setServices] = useState({});
   const [selectedServices, setSelectedServices] = useState([]);
-  
+  const [paymentMethod, setPaymentMethod] = useState("cash"); // cash | bank_transfer
+  const [createdPayment, setCreatedPayment] = useState(null); // lưu payment + qr_url nếu có
+
   const [formData, setFormData] = useState({
     phone: "",
     car: "",
@@ -136,16 +138,17 @@ function Booking() {
           id: s.id,
           quantity: s.quantity,
         })),
+        payment_method: paymentMethod, // ✅ chỉ lưu loại phương thức
       };
 
       await axios.post(`${API_URL}/bookings`, bookingData, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      alert("✅ Đặt lịch thành công! Chúng tôi sẽ liên hệ xác nhận sớm.");
+      alert("✅ Đặt lịch thành công!");
       navigate("/myAppointments");
     } catch (error) {
-      const message = error.response?.data?.message || "Có lỗi xảy ra";
+      const message = error.response?.data?.message || error.message || "Có lỗi xảy ra";
       alert("❌ " + message);
     } finally {
       setLoading(false);
@@ -600,6 +603,45 @@ function Booking() {
                       </span>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* Payment method */}
+              <div className="bg-gray-50 rounded-xl p-5">
+                <h3 className="font-semibold text-gray-700 mb-3">Phương thức thanh toán</h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <label className={`p-4 rounded-xl border-2 cursor-pointer transition ${paymentMethod === "cash" ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-blue-300"}`}>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="cash"
+                        checked={paymentMethod === "cash"}
+                        onChange={() => setPaymentMethod("cash")}
+                      />
+                      <div>
+                        <p className="font-medium text-gray-800">Tiền mặt</p>
+                        <p className="text-sm text-gray-500">Thanh toán tại gara</p>
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className={`p-4 rounded-xl border-2 cursor-pointer transition ${paymentMethod === "bank_transfer" ? "border-blue-500 bg-blue-50" : "border-gray-200 hover:border-blue-300"}`}>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="bank_transfer"
+                        checked={paymentMethod === "bank_transfer"}
+                        onChange={() => setPaymentMethod("bank_transfer")}
+                      />
+                      <div>
+                        <p className="font-medium text-gray-800">Chuyển khoản (VietQR)</p>
+                        <p className="text-sm text-gray-500">Quét QR và chuyển đúng số tiền</p>
+                      </div>
+                    </div>
+                  </label>
                 </div>
               </div>
 

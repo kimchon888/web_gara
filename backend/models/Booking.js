@@ -6,8 +6,8 @@ const Booking = {
   create: async (data) => {
     return new Promise((resolve, reject) => {
       const sql = `INSERT INTO bookings 
-        (user_id, owner_name, phone, email, car, license_plate, appointment_date, notes, total_amount, status) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        (user_id, owner_name, phone, email, car, license_plate, appointment_date, notes, total_amount, status, payment_method) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
       
       db.query(
         sql,
@@ -21,7 +21,8 @@ const Booking = {
           data.appointment_date,
           data.notes || null,
           data.total_amount || 0,
-          data.status || 'pending'
+          data.status || 'pending',
+          data.payment_method || 'cash'
         ],
         (err, result) => {
           if (err) return reject(err);
